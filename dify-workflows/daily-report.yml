@@ -1,0 +1,96 @@
+app:
+  name: 工作日报自动生成
+  mode: workflow
+  icon: 📝
+
+workflow:
+  nodes:
+    - id: start
+      type: start
+      title: 开始
+      variables:
+        - name: raw_records
+          type: string
+          required: true
+          description: 原始工作记录（含时间点的任意格式文本）
+        - name: report_date
+          type: string
+          required: false
+          description: 日报日期（默认今天）
+
+    - id: llm_formatter
+      type: llm
+      title: 智能整理
+      model:
+        provider: openai
+        name: gpt-4o-mini
+        temperature: 0.2
+      prompt: |
+        你是一位专业的行政助理，请将以下零散的工作记录整理为标准格式日报。
+
+        ## 固定时段（将记录归类到这些时段）
+        - 09:00-10:00
+        - 10:00-12:00
+        - 13:30-15:30
+        - 15:30-17:30
+
+        ## 整理规则
+
+        1. **时间归类**：根据记录中的时间点，将任务分配到对应时段
+           - 9:00-10:00 → 归入 09:00-10:00
+           - 10:00-12:00 → 归入 10:00-12:00
+           - 13:30-15:30 → 归入 13:30-15:30
+           - 15:30-17:30 → 归入 15:30-17:30
+
+        2. **任务命名**：每个任务用「名称 - 状态」格式
+           - 可用状态：已完成/已响应/已推进/已敲定/已对接/已启动/进行中/已解决/已确认/已办结/已落地/已评估
+
+        3. **格式要求**：
+           - 时段单独一行
+           - 任务名-状态单独一行
+           - 详情换行写，简要描述工作内容
+           - 同一时段多任务用「；」分隔
+           - 不要写具体时间（如"15:00开会"）
+
+        4. **状态词使用指南**：
+           - 已完成：事情做完了
+           - 已响应：回复了消息/需求
+           - 已推进：事情有进展但未完成
+           - 已解决：解决了问题/bug
+           - 已对接：完成了沟通协调
+           - 已确认：确认了方案/信息
+
+        ## 原始记录
+        {{raw_records}}
+
+        {{#if report_date}}## 日期：{{report_date}}{{/if}}
+
+        ## 输出格式示例
+
+        09:00-10:00
+        任务A - 已完成
+        完成xxx功能开发
+
+        10:00-12:00
+        任务B - 已对接；任务C - 进行中
+        与产品确认需求细节；继续开发xxx模块
+
+        13:30-15:30
+        任务D - 已解决
+        修复xxx问题，完成测试验证
+
+        15:30-17:30
+        [空时段不输出]
+
+        ---
+        请严格按照上述格式输出，只输出整理后的日报内容，不要添加其他说明。
+      inputs:
+        raw_records: "{{start.raw_records}}"
+        report_date: "{{start.report_date}}"
+
+    - id: end
+      type: end
+      title: 结束
+      outputs:
+        - name: daily_report
+          value: "{{llm_formatter.text}}"

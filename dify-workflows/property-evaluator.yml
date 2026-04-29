@@ -1,0 +1,117 @@
+app:
+  name: 房源智能评估系统
+  mode: workflow
+  icon: 🏠
+
+workflow:
+  nodes:
+    - id: start
+      type: start
+      title: 开始
+      variables:
+        - name: property_info
+          type: string
+          required: true
+          description: 房源信息（复制房源描述或粘贴链接）
+        - name: budget_limit
+          type: number
+          required: true
+          description: 预算上限（万元）
+        - name: max_building_age
+          type: number
+          required: true
+          description: 最大楼龄（年）
+
+    - id: llm_scoring
+      type: llm
+      title: 多维度评分
+      model:
+        provider: openai
+        name: gpt-4o-mini
+        temperature: 0.3
+      prompt: |
+        你是一位专业的房产分析师，请对以下房源进行多维度评估。
+
+        ## 硬性条件（红线淘汰制）
+        - 预算上限：{{budget_limit}}万，总价超过直接淘汰
+        - 最大楼龄：{{max_building_age}}年，超过直接淘汰
+
+        ## 评分维度（5维度100分制）
+
+        ### 1. 价格维度（25分）
+        - 性价比：对比同小区/同区域均价
+        - 砍价空间：挂牌价与市场价的差距
+        - 付款方式：是否支持公积金贷款等
+
+        ### 2. 房屋品质（20分）
+        - 户型合理性：动静分区、南北通透
+        - 楼层位置：避开腰线层、设备层
+        - 朝向采光：正南>东南>西南>东>西
+        - 装修状况：精装/毛坯/老旧
+        - 楼龄扣分：每多1年扣1分
+
+        ### 3. 小区品质（20分）
+        - 绿化环境：园林设计、植被覆盖率
+        - 物业管理：品牌物业、服务口碑
+        - 建筑密度：容积率、楼间距
+        - 人车分流：安全性、噪音控制
+
+        ### 4. 地段配套（25分）
+        - 交通便利：地铁/公交/主干道距离
+        - 商业配套：商场、超市、菜市场
+        - 教育资源：学区、学校质量
+        - 医疗保障：医院、诊所距离
+        - 公园休闲：公园、运动场所
+
+        ### 5. 特殊加分（10分）
+        - 景观资源：江景/湖景/海景
+        - 稀缺属性：学区房、低密度洋房
+        - 发展潜力：区域规划、升值空间
+        - 个人偏好：主观加分项
+
+        ## 房源信息
+        {{property_info}}
+
+        ## 输出格式
+
+        ### 硬性条件检查
+        - 总价：□通过 / □淘汰（原因：___）
+        - 楼龄：□通过 / □淘汰（原因：___）
+        - 户型：□通过 / □淘汰（原因：___）
+
+        ### 综合评分
+        **总分：XX/100**
+
+        | 维度 | 得分 | 权重 | 加权分 | 简评 |
+        |------|------|------|--------|------|
+        | 价格 | XX | 25% | XX | ___ |
+        | 房屋 | XX | 20% | XX | ___ |
+        | 小区 | XX | 20% | XX | ___ |
+        | 地段 | XX | 25% | XX | ___ |
+        | 加分 | XX | 10% | XX | ___ |
+
+        ### 核心优势（最多3条）
+        1. ___
+        2. ___
+        3. ___
+
+        ### 主要风险（最多3条）
+        1. ___
+        2. ___
+        3. ___
+
+        ### 购买建议
+        - 推荐指数：⭐⭐⭐⭐⭐（1-5星）
+        - 建议行动：立即看/持续关注/淘汰/待定
+        - 需核实信息：___
+      inputs:
+        property_info: "{{start.property_info}}"
+        budget_limit: "{{start.budget_limit}}"
+        max_building_age: "{{start.max_building_age}}"
+
+    - id: end
+      type: end
+      title: 结束
+      outputs:
+        - name: result
+          value: "{{llm_scoring.text}}"
